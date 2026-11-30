@@ -86,13 +86,27 @@ LAN_PREFIX=$(ip -o -4 addr show dev br-lan 2>/dev/null \
     echo "  LEAK?       = HTTP-likely AND not in the TPROXY catch set"
     echo
 
-    # Detect TPROXY catch ports from running nftables rules; fall back to the
-    # set in luci-app-cquauth/http_tproxy.md.
-    TPROXY_PORTS=$(nft -a list ruleset 2>/dev/null \
-        | awk '/tproxy ip to/{print}' \
-        | grep -oE 'dport \{[^}]+\}' | head -1 \
-        | tr -d '{}' | sed 's/dport//' | tr ',' ' ' | tr -s ' ')
-    [ -z "$(echo $TPROXY_PORTS | tr -d ' ')" ] && TPROXY_PORTS="80 8080 7777 6969 2710 1096"
+    # Detect TPROXY catch mode/ports from running nftables rules.
+    # Supports: (a) widened `tcp dport != 443`, (b) port set `dport { 80, ... }`,
+    #           (c) single port `tcp dport 80`.
+    TPROXY_RULE=$(nft -a list ruleset 2>/dev/null | awk '/tproxy ip to/{print; exit}')
+    TPROXY_MODE="ports"
+    if [ -z "$TPROXY_RULE" ]; then
+        TPROXY_MODE="none"
+        TPROXY_PORTS="(none)"
+    elif echo "$TPROXY_RULE" | grep -q 'dport != 443'; then
+        TPROXY_MODE="all-except-443"
+        TPROXY_PORTS="all TCP except 443"
+    else
+        TPROXY_PORTS=$(echo "$TPROXY_RULE" \
+            | grep -oE 'dport \{[^}]+\}' | head -1 \
+            | tr -d '{}' | sed 's/dport//' | tr ',' ' ' | tr -s ' ')
+        if [ -z "$(echo $TPROXY_PORTS | tr -d ' ')" ]; then
+            TPROXY_PORTS=$(echo "$TPROXY_RULE" \
+                | grep -oE 'dport [0-9]+' | head -1 | awk '{print $2}')
+        fi
+        [ -z "$(echo $TPROXY_PORTS | tr -d ' ')" ] && TPROXY_PORTS="(unrecognized rule)"
+    fi
     HTTP_LIKELY="80 8000 8001 8080 8081 8082 8088 8443 8800 8888 9000 9080 9090"
     echo "  TPROXY catch set (detected): $(echo $TPROXY_PORTS)"
     echo "  HTTP-likely port set:        $HTTP_LIKELY"
@@ -112,9 +126,11 @@ LAN_PREFIX=$(ip -o -4 addr show dev br-lan 2>/dev/null \
         }
     ' /proc/net/nf_conntrack 2>/dev/null \
         | sort | uniq -c \
-        | awk -v tproxy="$TPROXY_PORTS" -v hlikely="$HTTP_LIKELY" '
+        | awk -v tmode="$TPROXY_MODE" -v tproxy="$TPROXY_PORTS" -v hlikely="$HTTP_LIKELY" '
             BEGIN {
-                n = split(tproxy, t, " "); for (i=1; i<=n; i++) if (t[i] != "") is_tproxy[t[i]+0] = 1
+                if (tmode == "ports") {
+                    n = split(tproxy, t, " "); for (i=1; i<=n; i++) if (t[i] ~ /^[0-9]+$/) is_tproxy[t[i]+0] = 1
+                }
                 n = split(hlikely, h, " "); for (i=1; i<=n; i++) is_http[h[i]+0] = 1
             }
             { rows[++r] = $1 "|" $2 "|" $3 }
@@ -144,8 +160,9 @@ LAN_PREFIX=$(ip -o -4 addr show dev br-lan 2>/dev/null \
                     for (i=1; i<=lim; i++) {
                         tag = ""
                         if (is_http[p_port[i]]) {
-                            if (is_tproxy[p_port[i]]) tag = "[HTTP-likely, caught]"
-                            else                       tag = "[HTTP-likely, LEAK?]"
+                            caught = (tmode == "all-except-443" && p_port[i] != 443) || (tmode == "ports" && is_tproxy[p_port[i]])
+                            if (caught) tag = "[HTTP-likely, caught]"
+                            else        tag = "[HTTP-likely, LEAK?]"
                         }
                         printf "  %5d/tcp  %4d conns  %s\n", p_port[i], p_cnt[i], tag
                     }

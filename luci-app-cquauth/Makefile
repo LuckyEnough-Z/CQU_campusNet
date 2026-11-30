@@ -5,13 +5,21 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-cquauth
-PKG_VERSION:=1.1.3
+PKG_VERSION:=1.1.4
 PKG_RELEASE:=1
 
 PKG_MAINTAINER:=lurenjiamax <lurenjiamax@gmail.com>
 
 LUCI_TITLE:=CQU Auth (Chongqing University Authentication)
 LUCI_PKGARCH:=all
+# 1.1.4: 修正门户计费时长/流量单位 + JSONP 解析加固 + 诊断端口识别兼容单端口规则.
+#        页面: 门户 chkstatus 的 time 实为本月累计计费分钟(每分钟+1, 每月1日0点清零),
+#              flow 单位实为 KB(见门户首页 flow1/1024=MB), 原先分别误当作秒(差60倍)与字节(差1024倍);
+#              立即认证/注销成功后清后端缓存并立即刷新表格, 同时清理已禁用接口残留行.
+#        ucode: JSONP 提取正则改为匹配最外层 {...}, 防止 msg 含右括号时截断;
+#               login/logout 成功后失效对应接口的 chk_cache.
+#        diag: 兼容单端口(tcp dport 80)、集合(dport {...})与拓宽(dport != 443)三种 tproxy 规则,
+#              修复单端口规则下回退旧列表导致 8080 等被误标为 caught 的问题.
 # 1.1.3: 修 rpcd 后端的 shell 命令注入 + 日志打码.
 #        ucode: log() 原先把消息原样拼在 logger 后面交给 shell, 而不少日志直接写门户返回的原文
 #               (明文 HTTP, 同网段可伪造), 能伪造门户响应的人就能以 root 执行命令. 新增 shq()

@@ -45,28 +45,27 @@ var callGetLogs = rpc.declare({
 
 var pollAdded = false;
 
-// 秒 -> "Xd Xh Xm Xs"; 门户的 time 字段实测每秒 +1, 即在线时长(秒)
-function fmtDuration(sec) {
-    sec = parseInt(sec);
-    if (isNaN(sec) || sec < 0) return 'N/A';
-    var d = Math.floor(sec / 86400); sec %= 86400;
-    var h = Math.floor(sec / 3600); sec %= 3600;
-    var m = Math.floor(sec / 60); var s = sec % 60;
+// 分钟 -> "Xd Xh Xm"; 门户的 time 字段实测每分钟 +1, 为本月累计计费时长(分钟, 每月1日0点归零)
+function fmtDuration(min) {
+    min = parseInt(min);
+    if (isNaN(min) || min < 0) return 'N/A';
+    var d = Math.floor(min / 1440); min %= 1440;
+    var h = Math.floor(min / 60); var m = min % 60;
     var out = '';
     if (d) out += d + '天';
     if (h || d) out += h + '时';
-    out += m + '分' + s + '秒';
+    out += m + '分';
     return out;
 }
 
-// 门户 flow 字段(实测非实时, 刷新很慢, 属计费口径), 字节 -> 人类可读
-function fmtBytes(n) {
-    n = parseInt(n);
-    if (isNaN(n) || n < 0) return 'N/A';
-    var u = ['B', 'KB', 'MB', 'GB', 'TB'];
+// 门户 flow 字段单位为 KB(见门户首页脚本 flow1/1024=MB, 计费口径非实时, 每月1日0点归零)
+function fmtFlowKB(kb) {
+    kb = parseFloat(kb);
+    if (isNaN(kb) || kb < 0) return 'N/A';
+    var u = ['KB', 'MB', 'GB', 'TB'];
     var i = 0;
-    while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
-    return (i === 0 ? n : n.toFixed(2)) + ' ' + u[i];
+    while (kb >= 1024 && i < u.length - 1) { kb /= 1024; i++; }
+    return (i === 0 ? Math.round(kb) : kb.toFixed(2)) + ' ' + u[i];
 }
 
 // 1.1.1: 只取启用的账号, 且同一接口只取第一个. 门户状态是按接口(出口 IP)查的,
@@ -116,11 +115,16 @@ function createStatusTable() {
             E('th', { 'class': 'th' }, _('账号')),
             E('th', { 'class': 'th' }, _('门户')),
             E('th', { 'class': 'th' }, _('IP地址')),
-            E('th', { 'class': 'th' }, _('在线时长')),
-            E('th', { 'class': 'th', 'title': _('来自门户的计费流量, 非实时, 刷新很慢') }, _('流量(计费)')),
+            E('th', { 'class': 'th', 'title': _('门户本月累计计费时长(分钟), 多终端累加, 每月1日零点清零') }, _('计费时长')),
+            E('th', { 'class': 'th', 'title': _('来自门户的本月累计计费流量, 非实时刷新, 每月1日零点清零') }, _('流量(计费)')),
             E('th', { 'class': 'th' }, _('操作'))
         ])
     ]);
+}
+
+function refreshTableNow() {
+    var t = document.querySelector('#cquauth-status-table');
+    if (t) updateStatus(t, accountsFromUci());
 }
 
 function buildActionCell(acc) {
@@ -134,6 +138,7 @@ function buildActionCell(acc) {
         }, function(r) {
             notify(r && r.success, r && r.success ? _('认证成功') : _('认证失败'),
                 (r && r.message) ? r.message : _('无返回'));
+            if (r && r.success) refreshTableNow();
         });
     });
 
@@ -145,6 +150,7 @@ function buildActionCell(acc) {
         }, function(r) {
             notify(r && r.success, r && r.success ? _('注销成功') : _('注销失败'),
                 (r && r.message) ? r.message : _('无返回'));
+            if (r && r.success) refreshTableNow();
         });
     });
 
@@ -164,8 +170,16 @@ function buildActionCell(acc) {
 
 function updateStatus(table, accounts) {
     var rows = table.querySelectorAll('tr:not(.table-titles)');
+    var activeIfaces = new Set(accounts.map(function(a) { return a.interface; }));
     var rowMap = new Map();
-    rows.forEach(function(row) { rowMap.set(row.getAttribute('data-iface'), row); });
+    rows.forEach(function(row) {
+        var iface = row.getAttribute('data-iface');
+        if (!activeIfaces.has(iface)) {
+            row.remove();
+        } else {
+            rowMap.set(iface, row);
+        }
+    });
 
     accounts.forEach(function(acc) {
         var row = rowMap.get(acc.interface);
@@ -194,7 +208,7 @@ function updateStatus(table, accounts) {
             }
             row.cells[3].textContent = (result && result.v4ip) ? result.v4ip : 'N/A';
             row.cells[4].textContent = (result && result.time && result.time !== 'N/A') ? fmtDuration(result.time) : 'N/A';
-            row.cells[5].textContent = (result && result.flow && result.flow !== 'N/A') ? fmtBytes(result.flow) : 'N/A';
+            row.cells[5].textContent = (result && result.flow && result.flow !== 'N/A') ? fmtFlowKB(result.flow) : 'N/A';
         }).catch(function() {
             row.cells[1].textContent = _('错误');
             row.cells[2].textContent = 'N/A';

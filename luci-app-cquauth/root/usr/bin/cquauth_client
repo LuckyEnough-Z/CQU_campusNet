@@ -111,7 +111,7 @@ local last_heartbeat = {}         -- [iface] = 上次心跳时间
 
 local function status_brief(st)
     if type(st) ~= "table" then return "" end
-    return string.format("uid=%s, IP=%s, time=%s, flow=%s",
+    return string.format("uid=%s, IP=%s, time=%smin, flow=%sKB",
         mask_id(st.uid), st.v4ip or "N/A", st.time or "N/A", st.flow or "N/A")
 end
 
@@ -143,7 +143,7 @@ local function auth_account(conn, config)
         log_ifname(config.interface, string.format("认证成功: %s", mask_id(config.user)))
         local status = conn:call("cquauth", "get_status", { interface = config.interface })
         if status then
-            log_ifname(config.interface, string.format("UID: %s, Time: %s, Flow: %s, IP: %s",
+            log_ifname(config.interface, string.format("UID: %s, Time: %smin, Flow: %sKB, IP: %s",
                 mask_id(status.uid), status.time or "N/A", status.flow or "N/A", status.v4ip or "N/A"))
         end
         return true

@@ -4,9 +4,9 @@ import { popen } from 'fs';
 
 const LOGIN_HOST = 'login.cqu.edu.cn';
 
-// chkstatus JSONP: dr1002({"result":1,"uid":"...","v46ip":"...","time":"...","flow":"...","NID":"..."})
+// chkstatus JSONP: dr1002({"result":1,"uid":"...","v46ip":"...","time":...,"flow":...,"NID":"..."})
 // login JSONP:     dr1004({"result":1,"msg":"认证成功"})
-const match_dr_payload = /dr\d+\(([^)]+)\)/;
+const match_dr_payload = /dr\d+\s*\(\s*(\{.*\})\s*\)/;
 const match_result    = /"result"\s*:\s*([0-9]+)/;
 const match_msg       = /"msg"\s*:\s*"([^"]*)"/;
 const match_uid       = /"uid"\s*:\s*"([^"]+)"/;
@@ -208,7 +208,7 @@ const methods = {
             };
 
             if (!quiet) {
-                log_ifname(iface, `Current status: time=${status.time}, flow=${status.flow}, uid=${mask_id(status.uid)}, v4ip=${status.v4ip}`);
+                log_ifname(iface, `Current status: time=${status.time}min, flow=${status.flow}KB, uid=${mask_id(status.uid)}, v4ip=${status.v4ip}`);
             }
             return status;
         }
@@ -276,12 +276,14 @@ const methods = {
             const payload = match(raw, match_dr_payload)?.[1] ?? '';
             const msg = match(payload, match_msg)?.[1] ?? '';
             if (index(msg, '解绑终端MAC成功') != -1) {
+                delete chk_cache[iface];
                 log_ifname(iface, '注销成功(解绑终端MAC)');
                 return { success: true, message: '注销成功' };
             }
             // 回退: 老式 /eportal/portal/logout, 成功页面含 "Radius注销成功！"
             const oldraw = safe_exec(sprintf('uclient-fetch -q -T 5 -O - "http://%s:801/eportal/portal/logout" 2>/dev/null', LOGIN_HOST));
             if (index(oldraw, 'Radius注销成功') != -1) {
+                delete chk_cache[iface];
                 log_ifname(iface, '注销成功(Radius)');
                 return { success: true, message: '注销成功' };
             }
@@ -381,6 +383,7 @@ const methods = {
             const msg = match(payload, match_msg)?.[1] ?? '';
 
             if (result_code == 1) {
+                delete chk_cache[iface];
                 success = true;
                 message = msg || '认证成功';
                 ret = 0;
