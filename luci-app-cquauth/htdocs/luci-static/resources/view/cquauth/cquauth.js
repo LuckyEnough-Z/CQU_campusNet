@@ -45,7 +45,8 @@ var callGetLogs = rpc.declare({
 
 var pollAdded = false;
 
-// 分钟 -> "Xd Xh Xm"; 门户的 time 字段实测每分钟 +1, 为本月累计计费时长(分钟, 每月1日0点归零)
+// 分钟 -> "X天X时X分"; 门户的 time 字段为累计计费时长(分钟), 在线每分钟 +1, 多终端同时在线累加更快.
+// 实测是长期累计值, 不按月清零: 跨 11-01 一直累加; 12-01 零点归零过一天, 次日又跳回原累计值.
 function fmtDuration(min) {
     min = parseInt(min);
     if (isNaN(min) || min < 0) return 'N/A';
@@ -58,7 +59,7 @@ function fmtDuration(min) {
     return out;
 }
 
-// 门户 flow 字段单位为 KB(见门户首页脚本 flow1/1024=MB, 计费口径非实时, 每月1日0点归零)
+// 门户 flow 字段单位为 KB(见门户首页脚本 flow1/1024=MB), 计费口径、非实时刷新; 与 time 一样是长期累计值, 不按月清零
 function fmtFlowKB(kb) {
     kb = parseFloat(kb);
     if (isNaN(kb) || kb < 0) return 'N/A';
@@ -115,8 +116,8 @@ function createStatusTable() {
             E('th', { 'class': 'th' }, _('账号')),
             E('th', { 'class': 'th' }, _('门户')),
             E('th', { 'class': 'th' }, _('IP地址')),
-            E('th', { 'class': 'th', 'title': _('门户本月累计计费时长(分钟), 多终端累加, 每月1日零点清零') }, _('计费时长')),
-            E('th', { 'class': 'th', 'title': _('来自门户的本月累计计费流量, 非实时刷新, 每月1日零点清零') }, _('流量(计费)')),
+            E('th', { 'class': 'th', 'title': _('门户记录的累计计费时长(分钟), 多终端累加; 长期累计, 实测不按月清零') }, _('计费时长')),
+            E('th', { 'class': 'th', 'title': _('门户记录的累计计费流量, 非实时刷新; 长期累计, 实测不按月清零') }, _('流量(计费)')),
             E('th', { 'class': 'th' }, _('操作'))
         ])
     ]);

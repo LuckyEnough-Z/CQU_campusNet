@@ -169,12 +169,14 @@ added (reflected in the ACL):
   logout only "sticks" if you also disable the service or the account.
 
 The page adds a daemon-alive banner, per-account **立即认证 / 注销 / 诊断**
-buttons, and a recent-log panel; it formats the portal's monthly accumulated
-billing duration (`time` is in minutes, resetting at `00:00` on the 1st of each
-month) and billing traffic (`flow` is in KB, non-realtime; corrected in 1.1.4
-from earlier seconds / bytes assumptions). The "restart service manually" hint was
-dropped (config has auto-reloaded since 1.0.7), and the Ping target / ECMP table
-options now only show when ECMP is enabled.
+buttons, and a recent-log panel; it formats the portal's billing duration
+(`time`, in minutes) and billing traffic (`flow`, in KB, not real-time) — 1.1.4
+corrected the units, which earlier versions read as seconds and bytes. Both are
+running totals summed over all of the account's terminals, not this month's
+usage: they kept accumulating across 1 November, and a reset seen at 00:00 on
+1 December reverted to the running total the next day. The "restart service
+manually" hint was dropped (config has auto-reloaded since 1.0.7), and the
+Ping target / ECMP table options now only show when ECMP is enabled.
 
 Since 1.1.2 the daemon logs only on portal-state transitions (start / online /
 not authenticated / portal unreachable) plus one heartbeat line per hour, instead
