@@ -233,6 +233,16 @@ while true do
                     end
                 elseif state == "offline" then
                     unreach_rounds[iface] = 0
+                    -- 在线 -> 未认证: 门户主动踢人的时刻, 先抓一份现场快照再认证,
+                    -- 之后登录被拒时门禁原因(共享/代理)才有的对.
+                    if last_state[iface] == "online" then
+                        local r = conn:call("cquauth", "diagnose", { interface = iface })
+                        if r and r.success then
+                            log_ifname(iface, string.format("掉线快照(踢下线时): %s", r.path or "N/A"))
+                        else
+                            log_ifname(iface, "掉线时抓快照失败")
+                        end
+                    end
                     log_ifname(iface, "未认证: 开始认证")
                     should_auth = true
                 else -- unreachable

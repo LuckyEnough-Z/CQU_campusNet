@@ -5,13 +5,15 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-cquauth
-PKG_VERSION:=1.1.4
+PKG_VERSION:=1.1.5
 PKG_RELEASE:=1
 
 PKG_MAINTAINER:=lurenjiamax <lurenjiamax@gmail.com>
 
 LUCI_TITLE:=CQU Auth (Chongqing University Authentication)
 LUCI_PKGARCH:=all
+# 1.1.5: 加固共享/代理检测: 关键词补"代理", 覆盖"根据相关规定，禁止使用代理上网！"文案; 守护进程在
+#        在线->未认证时自动拍 diag 快照(门禁踢人时刻的 conntrack/DHCP 现场), 之后登录被拒才有据查.
 # 1.1.4: 修正门户计费时长/流量单位 + JSONP 解析加固 + 诊断端口识别兼容单端口规则.
 #        页面: 门户 chkstatus 的 time 实为累计计费分钟(在线每分钟+1, 多终端累加),
 #              flow 单位实为 KB(见门户首页 flow1/1024=MB), 原先分别误当作秒(差60倍)与字节(差1024倍);
